@@ -117,26 +117,37 @@ function ns.Recipe(name)
   return entry
 end
 
--- how many of an item are in your bags: the game's count, else counted slot by slot
+-- how many of an item are in your bags: the game's count, else counted from the bags. The bags are read
+-- once into an index (item -> count) after each change, not slot by slot for every item asked about
+local bagIndex
+local function BagIndex()
+  if bagIndex then return bagIndex end
+  bagIndex = {}
+  local C = C_Container
+  if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return bagIndex end
+  for bag = 0, 5 do   -- backpack, 4 bags, reagent bag
+    local okN, slots = pcall(C.GetContainerNumSlots, bag)
+    for slot = 1, (okN and tonumber(Plain(slots)) or 0) do
+      local okI, info = pcall(C.GetContainerItemInfo, bag, slot)
+      local id = okI and type(info) == "table" and Plain(info.itemID)
+      if type(id) == "number" then
+        bagIndex[id] = (bagIndex[id] or 0) + (tonumber(Plain(info.stackCount)) or 1)
+      end
+    end
+  end
+  return bagIndex
+end
+for _, e in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }) do
+  ns.Register(e)
+  ns.On(e, function() bagIndex = nil end)
+end
 local function BagCount(id)
   if ItemCount then
     local ok, n = pcall(ItemCount, id)
     n = ok and tonumber(Plain(n)) or nil
     if n and n > 0 then return n end
   end
-  local C = C_Container
-  if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return 0 end
-  local total = 0
-  for bag = 0, 5 do   -- backpack, 4 bags, reagent bag
-    local okN, slots = pcall(C.GetContainerNumSlots, bag)
-    for slot = 1, (okN and tonumber(Plain(slots)) or 0) do
-      local okI, info = pcall(C.GetContainerItemInfo, bag, slot)
-      if okI and type(info) == "table" and Plain(info.itemID) == id then
-        total = total + (tonumber(Plain(info.stackCount)) or 1)
-      end
-    end
-  end
-  return total
+  return BagIndex()[id] or 0
 end
 ns.BagCount = BagCount
 

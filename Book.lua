@@ -241,7 +241,8 @@ end
 -- so you find crafters even when nobody in your guild has CraftETA
 ---------------------------------------------------------------------------
 local ads = {}
-local AD_WORDS = { "lfw", "wts", "craft", "can make", "can do", "your mats", "ur mats", "own mats", "tips", "enchant", "lf work", "pst", "/w me" }
+-- words that mean someone offers to craft ("tips", "pst" and "enchant" alone caught too much chat)
+local AD_WORDS = { "lfw", "wts", "craft", "can make", "can do", "your mats", "ur mats", "own mats", "lf work", "/w me", "for tips", "enchanter lf" }
 local AD_KEEP = 45 * 60
 local function IsAd(low)
   for _, w in ipairs(AD_WORDS) do
@@ -338,6 +339,13 @@ function ns.FindCrafters(text)
 end
 
 local answered = {}
+-- many guild members answer at once after login: the hub is drawn again once for all of them
+local hubSoon
+local function HubSoon()
+  if hubSoon then return end
+  hubSoon = true
+  C_Timer.After(0.3, function() hubSoon = nil; if ns.RefreshHub then ns.RefreshHub() end end)
+end
 ns.Register("CHAT_MSG_ADDON")
 ns.On("CHAT_MSG_ADDON", function(prefix, msg, channel, sender)
   prefix, msg, sender = Plain(prefix), Plain(msg), Plain(sender)
@@ -363,7 +371,7 @@ ns.On("CHAT_MSG_ADDON", function(prefix, msg, channel, sender)
       for name, skill in string.gmatch(a or "", "([^:,]+):(%d+)") do p.profs[name] = tonumber(skill) end
       p.class, p.level, p.seen = b ~= "" and b or p.class, tonumber(c) or p.level, time()
       ns.guildPeers[sender] = p
-      if ns.RefreshHub then ns.RefreshHub() end
+      HubSoon()
     end
   elseif kind == "A" and a and b and results.query then
     for _, r in ipairs(results) do
@@ -374,7 +382,7 @@ ns.On("CHAT_MSG_ADDON", function(prefix, msg, channel, sender)
     local p = ns.guildPeers[sender] or { name = sender, short = short, profs = {}, recipes = {} }
     p.recipes[a] = c or true
     ns.guildPeers[sender] = p
-    if ns.RefreshHub then ns.RefreshHub() end
+    HubSoon()
   end
 end)
 

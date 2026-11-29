@@ -3,7 +3,7 @@
 -- where the colours change) and materials (how many you can make, what it costs, what it sells for).
 local _, ns = ...
 local T, Plain = ns.T, ns.Plain
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 local PAD, W_BAR, BAR_H = 10, 0, 8
 local card, form
@@ -441,6 +441,7 @@ local function Setup()
   if not (page and page.SchematicForm) then return end
   form = page.SchematicForm
   card = Build(form)
+  if ns.TextTipArea then ns.TextTipArea(card) end
   card:Hide()
   Snapshot()
   if form.Init then hooksecurefunc(form, "Init", Soon) end

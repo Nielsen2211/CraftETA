@@ -1,7 +1,7 @@
 -- CraftETA: the profit scanner. Everything your characters can craft, what it sells for on the auction
 -- house right now, what its materials cost, and what is left after the auction house's 5%.
 local _, ns = ...
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 local H, X, CW = ns.Hub, ns.HUB_X, ns.HUB_CW
 local AH_CUT = 0.95
@@ -178,12 +178,7 @@ local function ToList(e, n)
   end
 end
 
-local function Ago(t)
-  local m = math.floor((time() - t) / 60)
-  if m < 1 then return L("just now", "lige nu") end
-  if m < 60 then return L("%d min ago", "for %d min siden"):format(m) end
-  return L("%d h ago", "for %d t siden"):format(math.floor(m / 60))
-end
+local Ago = ns.Ago
 
 function page:Refresh()
   if not ns.db then return end

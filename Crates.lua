@@ -5,7 +5,7 @@
 local _, ns = ...
 local T, Plain = ns.T, ns.Plain
 
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 -- material IDs (checked against the game's own name before use; a wrong one falls back to the name)
 local ID = {
@@ -281,6 +281,7 @@ local Work
 -- a plan not worked out yet is worked out a bit at a time (a few ms each frame), so the game doesn't stall;
 -- meanwhile FavorPlan returns nil and ns.FavorWorking() says how far it is
 local jobs, queue = {}, {}
+local cacheOrder, lastPlan = {}, nil
 local runner = CreateFrame("Frame")
 runner:Hide()
 runner:SetScript("OnUpdate", function(self)
@@ -296,6 +297,10 @@ runner:SetScript("OnUpdate", function(self)
     elseif coroutine.status(j.co) == "dead" then
       table.remove(queue, 1); jobs[key] = nil
       planCache[key] = { a, b, g }
+      lastPlan = planCache[key]
+      -- only the last few plans are kept (each new "favor to go" makes one)
+      cacheOrder[#cacheOrder + 1] = key
+      while #cacheOrder > 3 do planCache[table.remove(cacheOrder, 1)] = nil end
       ns.db.favorPlanned = true
       ns.db.favorPlanAt = time()
       C_Timer.After(0, function()
@@ -309,6 +314,7 @@ runner:SetScript("OnUpdate", function(self)
   if not queue[1] then self:Hide() end
   if ns.FavorProgress then ns.FavorProgress() end
 end)
+function ns.FavorLastPlan() return lastPlan and lastPlan[1] end
 function ns.FavorWorking()
   local key = queue[1]
   if not key then return nil end
@@ -383,7 +389,8 @@ end
 -- what the favor plan needs on the shopping list: { [name] = count }, ordered names, and which are crates.
 -- Whole counts: the list takes off what you have (crates in your bags included)
 function ns.FavorNeeds(goal)
-  local steps = ns.FavorPlan(math.max(0, goal - (ns.FavorNow() or 0))) or {}
+  -- while a new plan is worked out, the last one stands in (so the list doesn't lose the favor items)
+  local steps = ns.FavorPlan(math.max(0, goal - (ns.FavorNow() or 0))) or ns.FavorLastPlan() or {}
   local mats, order, crates = {}, {}, {}
   local function Add(name, n, id)
     if not name or n <= 0 then return end
@@ -684,8 +691,31 @@ local scanAge = ns.Font(plan, false, 9, 0.45, 0.47, 0.52); scanAge:SetPoint("BOT
 
 -- fill a crate: a click uses the next crate in your bags that you have the materials for (the game seals it).
 -- Using an item needs a secure button, and its target can't change in combat
-local fillBtn = CreateFrame("Button", "CraftETAFillCrate", plan, "SecureActionButtonTemplate")
-fillBtn:SetSize(220, 26); fillBtn:SetPoint("BOTTOMLEFT", 16, 12)
+-- It sits on UIParent, laid over the card: a secure button inside the hub would lock the whole hub in combat
+-- (the game then refuses to open or close it)
+local fillBtn = CreateFrame("Button", "CraftETAFillCrate", UIParent, "SecureActionButtonTemplate")
+fillBtn:SetSize(220, 26); fillBtn:SetPoint("BOTTOMLEFT", plan, "BOTTOMLEFT", 16, 12)
+fillBtn:Hide()
+local fillWant = false
+local function FillShown()
+  local want = page:IsVisible() and not page.working
+  fillWant = want
+  if InCombatLockdown and InCombatLockdown() then
+    fillBtn:SetAlpha(want and 1 or 0)        -- alpha may change in combat; Show/Hide waits
+    return
+  end
+  fillBtn:SetAlpha(1)
+  if want then
+    fillBtn:SetFrameStrata(H:GetFrameStrata())
+    fillBtn:SetFrameLevel(plan:GetFrameLevel() + 10)
+    fillBtn:Show()
+  else
+    fillBtn:Hide()
+  end
+end
+page:HookScript("OnShow", FillShown)
+page:HookScript("OnHide", FillShown)
+H:HookScript("OnHide", FillShown)
 fillBtn:RegisterForClicks("AnyUp", "AnyDown")
 fillBtn:SetAttribute("type", "macro")
 fillBtn.bg = ns.Round(fillBtn, "BACKGROUND", 0); fillBtn.bg:SetAllPoints()
@@ -768,7 +798,7 @@ end
 ns.Register("BAG_UPDATE_DELAYED")
 ns.On("BAG_UPDATE_DELAYED", function() if page:IsVisible() then page:Refresh() end end)
 ns.Register("PLAYER_REGEN_ENABLED")
-ns.On("PLAYER_REGEN_ENABLED", function() if page:IsVisible() then page:UpdateFill() end end)
+ns.On("PLAYER_REGEN_ENABLED", function() FillShown(); if page:IsVisible() then page:UpdateFill() end end)
 
 -- a numbered step: a badge, its title, and up to 3 lines under it
 local STEP_LINES = 3
@@ -888,13 +918,7 @@ local function Tile(i)
   return t
 end
 
-local function Ago(t)
-  if not t then return nil end
-  local m = math.floor((time() - t) / 60)
-  if m < 1 then return L("just now", "lige nu") end
-  if m < 60 then return L("%d min ago", "for %d min siden"):format(m) end
-  return L("%d h ago", "for %d t siden"):format(math.floor(m / 60))
-end
+local Ago = ns.Ago
 
 function page:Refresh()
   ns.db.favorGoal = ns.db.favorGoal or 200
@@ -922,6 +946,7 @@ function page:Refresh()
   local list, got, gold = ns.FavorPlan(left)
   page.working = left > 0 and list == nil
   if page.working then list, got, gold = {}, 0, 0 end
+  FillShown()
   ns.FavorProgress()
   local buyCrates, bagCrates, mats, fills, back = {}, {}, {}, {}, 0
   local cOrder, mOrder, fOrder = {}, {}, {}
@@ -1679,79 +1704,3 @@ for _, e in ipairs({ "MERCHANT_SHOW", "CURRENCY_DISPLAY_UPDATE" }) do
   ns.Register(e)
   ns.On(e, function() C_Timer.After(0.6, function() if win:IsShown() then win:Refresh() end end) end)
 end
-
----------------------------------------------------------------------------
--- Buying crates on the auction house: a crate you click in the plan, the cheapest first.
--- A stack (commodity) is bought in one go; single auctions one per click (the game wants a click each).
----------------------------------------------------------------------------
-local buy
-local function AHOpen() return AuctionHouseFrame and AuctionHouseFrame:IsShown() end
-
-function ns.BuyCrate(id, name, n)
-  if not AHOpen() then
-    ns.Print(L("Open the auction house to buy crates.", "Åbn auktionshuset for at købe kasser."))
-    return
-  end
-  -- the cheapest auction is found: this click buys it
-  if buy and buy.id == id and buy.auction then
-    local a = buy.auction
-    if GetMoney() < a.price then ns.Print(L("Not enough gold.", "Ikke guld nok.")); return end
-    local ok = pcall(C_AuctionHouse.PlaceBid, a.auctionID, a.price)
-    if ok then
-      ns.Print(L("Bought %s for %s.", "Købte %s for %s."):format(name, ns.Money(a.price)))
-      buy.left = buy.left - 1
-      buy.auction = nil
-    end
-    if buy.left > 0 then
-      C_Timer.After(0.6, function()
-        if buy then pcall(C_AuctionHouse.SendSearchQuery, C_AuctionHouse.MakeItemKey(id), {}, false) end
-      end)
-    else
-      buy = nil
-    end
-    return
-  end
-  buy = { id = id, name = name, left = n or 1 }
-  ns.Print(L("Looking up %s...", "Slår %s op..."):format(name))
-  pcall(C_AuctionHouse.SendSearchQuery, C_AuctionHouse.MakeItemKey(id), {}, false)
-end
-
--- a stack: buy as many as the plan wants, at today's price
-ns.Register("COMMODITY_SEARCH_RESULTS_UPDATED")
-ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
-  if not buy or itemID ~= buy.id or buy.commodity then return end
-  buy.commodity = true
-  pcall(C_AuctionHouse.StartCommoditiesPurchase, buy.id, buy.left)
-end)
-ns.Register("COMMODITY_PRICE_UPDATED")
-ns.On("COMMODITY_PRICE_UPDATED", function(unit, total)
-  if not buy or not buy.commodity then return end
-  if GetMoney() < (total or 0) then ns.Print(L("Not enough gold.", "Ikke guld nok.")); buy = nil; return end
-  pcall(C_AuctionHouse.ConfirmCommoditiesPurchase, buy.id, buy.left)
-  ns.Print(L("Bought %d %s for %s.", "Købte %d %s for %s."):format(buy.left, buy.name, ns.Money(total or 0)))
-  buy = nil
-end)
-
--- single auctions: the cheapest buyout, ready for the next click
-ns.Register("ITEM_SEARCH_RESULTS_UPDATED")
-ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
-  if not buy or buy.commodity or not itemKey or itemKey.itemID ~= buy.id then return end
-  local okN, num = pcall(C_AuctionHouse.GetNumItemSearchResults, itemKey)
-  local best
-  for i = 1, (okN and tonumber(num) or 0) do
-    local ok, r = pcall(C_AuctionHouse.GetItemSearchResultInfo, itemKey, i)
-    local price = ok and r and Plain(r.buyoutAmount)
-    if price and price > 0 and not (r.containsOwnerItem) and (not best or price < best.price) then
-      best = { auctionID = r.auctionID, price = price }
-    end
-  end
-  if best then
-    buy.auction = best
-    ns.Print(L("%s: %s. Click it again to buy (%d to go).", "%s: %s. Klik igen for at købe (%d tilbage)."):format(buy.name, ns.Money(best.price), buy.left))
-  else
-    ns.Print(L("No %s for sale right now.", "Ingen %s til salg lige nu."):format(buy.name))
-    buy = nil
-  end
-end)
-ns.Register("AUCTION_HOUSE_CLOSED")
-ns.On("AUCTION_HOUSE_CLOSED", function() buy = nil end)

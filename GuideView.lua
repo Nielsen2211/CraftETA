@@ -4,7 +4,7 @@
 local _, ns = ...
 local T = ns.T
 
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 local H, X, CW = ns.Hub, ns.HUB_X, ns.HUB_CW
 
 local function Fill(parent, r, g, b, a, layer)

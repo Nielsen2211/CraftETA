@@ -6,7 +6,7 @@ local _, ns = ...
 local T = ns.T
 
 local function On(key) return ns.db and ns.db[key] ~= false end
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 -- 1. rank reminder: once for each profession and rank, per login
 local toldRank = {}
@@ -64,4 +64,9 @@ local function CheckList()
   end
 end
 ns.Register("BAG_UPDATE_DELAYED")
-ns.On("BAG_UPDATE_DELAYED", function() C_Timer.After(1, CheckList) end)
+local listSoon
+ns.On("BAG_UPDATE_DELAYED", function()
+  if listSoon then return end
+  listSoon = true
+  C_Timer.After(1, function() listSoon = nil; CheckList() end)
+end)

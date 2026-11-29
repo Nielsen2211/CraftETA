@@ -151,12 +151,7 @@ listButton:SetScript("OnClick", function() ns.ToggleList() end)
 local scanBtn = ns.Primary(ns.Button(side, "", SIDE - 52, 22), 11)
 scanBtn:SetPoint("LEFT", listButton, "RIGHT", 6, 0)
 scanBtn:SetScript("OnClick", function() if ns.QuickScan then ns.QuickScan() end end)
-local function Ago(t)
-  local m = math.floor((time() - t) / 60)
-  if m < 1 then return (ns.db.lang == "da") and "lige nu" or "just now" end
-  if m < 60 then return ((ns.db.lang == "da") and "for %d min siden" or "%d min ago"):format(m) end
-  return ((ns.db.lang == "da") and "for %d t siden" or "%d h ago"):format(math.floor(m / 60))
-end
+local Ago = ns.Ago
 function ns.UpdateScanButton()
   if not ns.db then return end
   ns.UpdateDataStatus()
@@ -955,8 +950,24 @@ end
 ns.HubCustom = {}      -- pages with their own layout (Home, Alts): key -> frame with :Refresh()
 ns.HubBuilders = {}    -- list pages from other files
 
+-- the hub opens where you left it: the page and its filters are kept between sessions
+local KEEP = { "tab", "codex", "filter", "profitMode" }
+local restored
 function ns.RefreshHub()
   if not H:IsShown() or not ns.db then return end
+  if not restored then
+    restored = true
+    local saved = ns.db.hubState
+    if type(saved) == "table" then
+      for _, k in ipairs(KEEP) do if saved[k] ~= nil then state[k] = saved[k] end end
+      -- only a page the menu still has
+      local ok = false
+      for _, m in ipairs(MENU) do if m[1] == state.tab and not m[3] then ok = true end end
+      if not ok then state.tab = "home" end
+    end
+  end
+  ns.db.hubState = ns.db.hubState or {}
+  for _, k in ipairs(KEEP) do ns.db.hubState[k] = state[k] end
   -- the close button stays on top of every page (Favor and Crafters have cards up there)
   H.close:SetFrameLevel(H:GetFrameLevel() + 60)
   wipe(data)
@@ -1023,6 +1034,6 @@ H:SetScript("OnShow", function()
 end)
 
 function ns.ToggleHub(tab)
-  if tab then state.tab, state.offset = tab, 0 end
+  if tab then state.tab, state.offset = tab, 0; restored = true end
   if H:IsShown() and not tab then H:Hide() else H:Show(); ns.RefreshHub() end
 end

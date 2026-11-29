@@ -4,7 +4,7 @@
 -- buying the finished item. It lives in the panel beside the profession window, as its own tab.
 local _, ns = ...
 local T, Plain = ns.T, ns.Plain
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 -- ---------------------------------------------------------------------------------------- data
 -- ns.db.orders = { { name = "Iron Grenade", want = 20, made = 0 }, ... };  ns.db.orderAt = the one shown

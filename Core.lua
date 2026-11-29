@@ -326,11 +326,17 @@ end
 -- The route
 ---------------------------------------------------------------------------
 -- the craft entries of a step: { recipe, crafts, mats }
+-- a step's crafts (its 3rd field on). The guide never changes, so each step's list is made once and reused
+-- (read only: nobody changes it)
+local entryCache = setmetatable({}, { __mode = "k" })
 local function Entries(step)
-  local list = {}
+  local list = entryCache[step]
+  if list then return list end
+  list = {}
   for i = 3, #step do
     list[#list + 1] = step[i]
   end
+  entryCache[step] = list
   return list
 end
 ns.Entries = Entries
@@ -613,6 +619,18 @@ end
 ---------------------------------------------------------------------------
 -- Start
 ---------------------------------------------------------------------------
+-- shared helpers: one language switch and one "how long ago" for every file
+function ns.L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+function ns.Ago(t)
+  if not t then return nil end
+  local L = ns.L
+  local m = math.floor((time() - t) / 60)
+  if m < 1 then return L("just now", "lige nu") end
+  if m < 60 then return L("%d min ago", "for %d min siden"):format(m) end
+  if m < 1440 then return L("%d h ago", "for %d t siden"):format(math.floor(m / 60)) end
+  return L("%d d ago", "for %d d siden"):format(math.floor(m / 1440))
+end
+
 ns.listeners = {}
 function ns.On(event, fn)
   ns.listeners[event] = ns.listeners[event] or {}

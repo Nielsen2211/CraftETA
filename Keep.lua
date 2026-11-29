@@ -4,7 +4,7 @@
 local _, ns = ...
 local Plain = ns.Plain
 
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 -- item name -> { prof, at, recipe, need }: the first later step of your professions that uses it, and how
 -- many all later steps use. Items the step you are on uses are marked now = true (keep them in your bags).

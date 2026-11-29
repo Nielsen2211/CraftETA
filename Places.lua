@@ -5,7 +5,7 @@
 local _, ns = ...
 local Plain = ns.Plain
 
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 ---------------------------------------------------------------------------
 -- Map spots

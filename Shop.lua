@@ -72,8 +72,21 @@ local function MailCount(name)
 end
 ns.MailCount = MailCount
 
--- every item on the list: { name, need, have, mail, still }
+-- every item on the list: { name, need, have, mail, still }. Worked out once and reused for a moment:
+-- one refresh asks for it from several places (the list, the buy guide, reminders, vendors)
+local listCache, listAt = nil, 0
+function ns.ListDirty() listCache = nil end
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "SKILL_LINES_CHANGED", "MAIL_INBOX_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED" }) do
+  ns.Register(e)
+  ns.On(e, function() listCache = nil end)
+end
+local Work
 function ns.ListItems()
+  if listCache and GetTime() - listAt < 0.25 then return listCache end
+  listCache, listAt = Work(), GetTime()
+  return listCache
+end
+Work = function()
   local skills = ns.Skills()
   local total, order = {}, {}
   for _, plan in ipairs(Plans()) do
@@ -723,6 +736,84 @@ for _, event in ipairs({ "MAIL_INBOX_UPDATE", "MAIL_SHOW", "MAIL_CLOSED" }) do
   ns.On(event, event == "MAIL_CLOSED" and ReadMail or ReadMailSoon)
 end
 ns.On("BAG_UPDATE_DELAYED", function() if MailFrame and MailFrame:IsShown() then ReadMailSoon() end end)
+
+-- "Take shopping": one button under the mailbox takes what your shopping list needs, one attachment at a
+-- time (the game wants that), and leaves everything else. Mail with cash on delivery is left alone.
+local takeBtn, taking
+local function Wanted()
+  local want = {}
+  for _, it in ipairs(ns.ListItems()) do
+    if (it.mail or 0) > 0 or (it.still or 0) > 0 then want[it.name] = true end
+  end
+  return want
+end
+local function NextAttachment(want)
+  if not GetInboxNumItems then return end
+  local max = ATTACHMENTS_MAX_RECEIVE or 16
+  local n = 0
+  local first
+  for i = 1, GetInboxNumItems() do
+    local ok, _, _, _, _, _, cod = pcall(GetInboxHeaderInfo, i)
+    if ok and not ((tonumber(ns.Plain(cod)) or 0) > 0) then
+      for a = 1, max do
+        local okI, name = pcall(GetInboxItem, i, a)
+        name = okI and ns.Plain(name)
+        if type(name) == "string" and want[name] then
+          n = n + 1
+          first = first or { i, a }
+        end
+      end
+    end
+  end
+  return first, n
+end
+local function FreeSlots()
+  local free = 0
+  for bag = 0, 4 do
+    local ok, n = pcall(C_Container.GetContainerNumFreeSlots, bag)
+    free = free + (ok and tonumber(ns.Plain(n)) or 0)
+  end
+  return free
+end
+local function UpdateTake()
+  if not takeBtn then return end
+  local da = ns.db.lang == "da"
+  local _, n = NextAttachment(Wanted())
+  n = n or 0
+  if taking then
+    takeBtn:SetText(da and "Henter... (klik: stop)" or "Taking... (click: stop)")
+  else
+    takeBtn:SetText((da and "Hent indkøb (%d)" or "Take shopping (%d)"):format(n))
+  end
+  takeBtn:SetEnabled(taking or n > 0)
+  takeBtn:SetAlpha((taking or n > 0) and 1 or 0.5)
+end
+local function TakeNext()
+  if not taking or not (MailFrame and MailFrame:IsShown()) then taking = nil; UpdateTake(); return end
+  local spot = NextAttachment(Wanted())
+  if not spot or FreeSlots() == 0 then
+    if spot then ns.Print(ns.db.lang == "da" and "Tasken er fuld." or "Your bags are full.") end
+    taking = nil; UpdateTake(); return
+  end
+  pcall(TakeInboxItem, spot[1], spot[2])
+  C_Timer.After(0.5, TakeNext)
+end
+ns.On("MAIL_SHOW", function()
+  if not takeBtn and MailFrame then
+    takeBtn = ns.Primary(ns.Button(MailFrame, "", 190, 24), 11)
+    takeBtn:SetPoint("TOPLEFT", MailFrame, "BOTTOMLEFT", 0, -4)
+    takeBtn:SetScript("OnClick", function()
+      taking = not taking or nil
+      UpdateTake()
+      if taking then TakeNext() end
+    end)
+    takeBtn.tip = ns.db.lang == "da" and "Tager kun det, din indkøbsliste mangler. Resten bliver liggende."
+      or "Takes only what your shopping list needs. The rest stays in the mail."
+  end
+  C_Timer.After(0.6, UpdateTake)
+end)
+ns.On("MAIL_INBOX_UPDATE", function() C_Timer.After(0.3, UpdateTake) end)
+ns.On("MAIL_CLOSED", function() taking = nil end)
 
 ---------------------------------------------------------------------------
 -- auction addons

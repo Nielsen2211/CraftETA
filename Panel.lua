@@ -648,6 +648,7 @@ end
 
 local pending
 function ns.Refresh()
+  if ns.ListDirty then ns.ListDirty() end
   if pending then return end
   pending = true
   C_Timer.After(0.1, function()

@@ -5,7 +5,7 @@ local T = ns.T
 
 local H, X, CW = ns.Hub, ns.HUB_X, ns.HUB_CW
 
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 local function Card(parent)
   local f = CreateFrame("Frame", nil, parent)

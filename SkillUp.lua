@@ -4,7 +4,7 @@
 -- The guide still decides the route: this is extra information next to it.
 local _, ns = ...
 local Plain = ns.Plain
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 -- recipe (spell) ID -> { orange, yellow, green, grey }, filled from the game's data in SkillUpData.lua
 ns.SKILLUP = ns.SKILLUP or {}
@@ -278,6 +278,8 @@ local function Later()
   pending = true
   C_Timer.After(0.4, function()
     pending = nil
+    -- nothing to colour while the profession window is closed
+    if not (ns.ProfessionFrame and ns.ProfessionFrame()) then return end
     Setup()
     NoteAll()
     RefreshList()

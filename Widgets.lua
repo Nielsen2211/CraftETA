@@ -3,6 +3,7 @@ local _, ns = ...
 
 -- every text CraftETA makes; a text cut off with "..." shows its whole self in a tooltip when you point at it
 local texts = setmetatable({}, { __mode = "k" })
+local windows = {}   -- CraftETA's windows: the texts are only looked at while the mouse is over one
 function ns.Font(parent, bold, size, r, g, b)
   local t = parent:CreateFontString(nil, "OVERLAY")
   t:SetFont(bold and ns.F_BOLD or ns.F_SEMI, math.max(size or 11, 10), "")
@@ -27,8 +28,12 @@ fullTip:SetScript("OnUpdate", function(_, elapsed)
   wait = wait + elapsed
   if wait < 0.12 then return end
   wait = 0
+  local over = false
+  for _, w in ipairs(windows) do
+    if w:IsVisible() and w:IsMouseOver() then over = true; break end
+  end
   local found
-  for fs in pairs(texts) do
+  for fs in pairs(over and texts or {}) do
     if fs:IsVisible() and fs:IsMouseOver() then
       local text = fs:GetText()
       if text and text ~= "" and Cut(fs) then found = fs; break end
@@ -187,10 +192,12 @@ function ns.RoundBox(parent, r, g, b, a, edge, layer, sub)
 end
 
 -- a window in the ETA look: title, close (×), drag to move, remembered position
+function ns.TextTipArea(frame) windows[#windows + 1] = frame end
 function ns.Window(name, width, title)
   local f = CreateFrame("Frame", name, UIParent)
   f:SetSize(width, 200)
   f:SetFrameStrata("HIGH")
+  windows[#windows + 1] = f
   -- the window you click or open comes in front of the other CraftETA windows
   f:SetToplevel(true)
   -- a high base level, so another addon's window at the same strata never lands between our parts

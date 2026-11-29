@@ -2,7 +2,7 @@
 -- materials against the sell price from the latest auction house prices, after the AH's 5%, and what
 -- selling the finished crafts gives back. A price that is missing is said so, never counted as zero.
 local _, ns = ...
-local function L(en, da) return (ns.db and ns.db.lang == "da") and da or en end
+local L = ns.L
 
 local AH_CUT = 0.95
 

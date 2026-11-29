@@ -122,9 +122,19 @@ local function Facts()
   c.dura = ns.Durability()
 end
 ns.Facts = Facts
+local factsSoon
 for _, e in ipairs({ "PLAYER_LOGIN", "ZONE_CHANGED_NEW_AREA", "PLAYER_XP_UPDATE", "PLAYER_LOGOUT", "BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY" }) do
   ns.Register(e)
-  ns.On(e, function() Facts(); if ns.RefreshHome then ns.RefreshHome() end end)
+  ns.On(e, function()
+    -- bags change often: read the facts at most once a second (login and logout right away)
+    if e == "PLAYER_LOGIN" or e == "PLAYER_LOGOUT" then Facts(); if ns.RefreshHome then ns.RefreshHome() end return end
+    if factsSoon then return end
+    factsSoon = true
+    C_Timer.After(1, function()
+      factsSoon = nil
+      Facts(); if ns.RefreshHome then ns.RefreshHome() end
+    end)
+  end)
 end
 
 ---------------------------------------------------------------------------
@@ -220,11 +230,19 @@ function ns.ReadCooldowns()
     end
   end
 end
+local cdSoon
 for _, e in ipairs({ "PLAYER_LOGIN", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "TRADE_SKILL_SHOW" }) do
   ns.Register(e)
   ns.On(e, function()
-    pcall(ns.ReadCooldowns)
-    if e == "TRADE_SKILL_SHOW" and C_Timer then C_Timer.After(0.6, function() pcall(ns.ReadCooldowns) end) end
+    if e == "TRADE_SKILL_SHOW" then
+      pcall(ns.ReadCooldowns)
+      C_Timer.After(0.6, function() pcall(ns.ReadCooldowns) end)
+      return
+    end
+    -- the spell events come with every global cooldown: read at most once a second, and not in combat
+    if cdSoon or (InCombatLockdown and InCombatLockdown()) then return end
+    cdSoon = true
+    C_Timer.After(1, function() cdSoon = nil; pcall(ns.ReadCooldowns) end)
   end)
 end
 
@@ -322,7 +340,11 @@ local function Banner()
   close:SetPoint("RIGHT", -8, 0)
   local x = ns.Font(close, true, 14, 0.6, 0.62, 0.68)
   x:SetPoint("CENTER"); x:SetText("×")
-  close:SetScript("OnClick", function() ns.trackDismissed = true; b:Hide() end)
+  -- the banner holds a secure button: in combat it can only fade, it hides when the fight is over
+  close:SetScript("OnClick", function()
+    ns.trackDismissed = true
+    if InCombatLockdown and InCombatLockdown() then b:SetAlpha(0) else b:Hide() end
+  end)
   b:Hide()
   banner = b
   return b
@@ -332,6 +354,7 @@ function ns.UpdateTrackBanner()
   if InCombatLockdown and InCombatLockdown() then return end
   if not ns.db then return end
   local b = Banner()
+  b:SetAlpha(1)
   if not ns.db.trackReminder or ns.trackDismissed or UnitIsDeadOrGhost("player") then b:Hide() return end
   local active = TrackingActive()
   local want
