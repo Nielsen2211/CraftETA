@@ -36,6 +36,7 @@
 
 ## Shopping and the auction house
 - A shopping list from your route, minus bags, bank and mail.
+- **Shift-click any recipe onto the list** (an enchant, a link in chat, or a Formula in your bags) while the list is open: its materials go on the list. Add as many as you like, and set how many of each with − and +.
 - Works with **AuctionMaster**, **aux** or **Auctionator**, found by itself (AuctionMaster prices first); buys one item per click with a price check, or sends the list to Auctionator.
 
 Everything can be turned off in /ceta config.

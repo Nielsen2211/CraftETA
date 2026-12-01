@@ -22,6 +22,7 @@ ns.List = S
 local function List()
   if ns.db.shareList then
     ns.db.plans, ns.db.skip, ns.db.extra = ns.db.plans or {}, ns.db.skip or {}, ns.db.extra or {}
+    ns.db.recipes = ns.db.recipes or {}
     return ns.db
   end
   local key = (ns.CharKey and ns.CharKey()) or "?"
@@ -36,6 +37,7 @@ local function List()
     end
     ns.db.lists[key] = l
   end
+  l.recipes = l.recipes or {}
   return l
 end
 ns.ShopList = List
@@ -98,6 +100,15 @@ Work = function()
       total[name] = (total[name] or 0) + mats[name]
     end
   end
+  -- recipes you shift-clicked onto the list: their materials, times how many you want to make
+  for _, rec in ipairs(List().recipes) do
+    local m = rec.m or {}
+    for i = 1, #m, 2 do
+      local name = m[i]
+      if not total[name] then order[#order + 1] = name end
+      total[name] = (total[name] or 0) + m[i + 1] * (rec.n or 1)
+    end
+  end
   for name, count in pairs(List().extra) do
     if not total[name] then order[#order + 1] = name end
     total[name] = (total[name] or 0) + count
@@ -136,7 +147,7 @@ end
 
 function ns.ClearList()
   local l = List()
-  wipe(l.plans); wipe(l.extra); wipe(l.skip); l.favor = nil
+  wipe(l.plans); wipe(l.extra); wipe(l.skip); wipe(l.recipes); l.favor = nil
   ns.Refresh()
 end
 
@@ -209,6 +220,94 @@ local function DrawChips(items)
     b.bg:SetColorTexture(on and 1 or 0.11, on and 0.82 or 0.122, on and 0.3 or 0.157, 1)
     b.text:SetTextColor(on and 0.1 or 0.9, on and 0.08 or 0.91, on and 0.02 or 0.94)
   end
+end
+
+-- recipes you shift-clicked onto the list: a line each with how many, between the filters and the items
+local REC_H, REC_MAX = 28, 8
+local recHead = ns.Font(S, true, 10, 1, 0.82, 0.3)
+local recHint = ns.Font(S, false, 9, 0.42, 0.44, 0.5); recHint:SetJustifyH("RIGHT")
+local recMore = ns.Font(S, false, 9, 0.42, 0.44, 0.5)
+local recRows = {}
+local function RecButton(parent, text)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(18, 18)
+  b.bg = ns.Round(b, "BACKGROUND", 0, 9); b.bg:SetAllPoints(); b.bg:SetColorTexture(0.15, 0.165, 0.2, 1)
+  b.text = ns.Font(b, true, 12, 0.81, 0.83, 0.86); b.text:SetPoint("CENTER", 0, 1); b.text:SetText(text)
+  b:SetScript("OnEnter", function(self) self.bg:SetColorTexture(0.22, 0.24, 0.29, 1) end)
+  b:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0.15, 0.165, 0.2, 1) end)
+  return b
+end
+local function RecRow(i)
+  if recRows[i] then return recRows[i] end
+  local r = CreateFrame("Button", nil, S)
+  r:SetHeight(REC_H - 4)
+  r.bg = ns.Round(r, "BACKGROUND", 0, 6); r.bg:SetAllPoints(); r.bg:SetColorTexture(0.102, 0.114, 0.137, 1)
+  r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(18, 18); r.icon:SetPoint("LEFT", 6, 0); r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  r.del = RecButton(r, "×"); r.del:SetPoint("RIGHT", -4, 0); r.del.bg:SetColorTexture(0, 0, 0, 0)
+  r.del:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0, 0, 0, 0) end)
+  r.plus = RecButton(r, "+"); r.plus:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
+  r.count = ns.Font(r, true, 11, 1, 0.82, 0.3); r.count:SetWidth(28); r.count:SetJustifyH("CENTER")
+  r.count:SetPoint("RIGHT", r.plus, "LEFT", -2, 0)
+  r.minus = RecButton(r, "−"); r.minus:SetPoint("RIGHT", r.count, "LEFT", -2, 0)
+  r.name = ns.Font(r, false, 11, 0.9, 0.91, 0.94); r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
+  r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0); r.name:SetPoint("RIGHT", r.minus, "LEFT", -6, 0)
+  local function change(d)
+    local rec = List().recipes[r.index]
+    if not rec then return end
+    rec.n = (rec.n or 1) + d
+    if rec.n < 1 then table.remove(List().recipes, r.index) end
+    ns.ListDirty(); ns.Refresh()
+  end
+  r.minus:SetScript("OnClick", function() change(-1) end)
+  r.plus:SetScript("OnClick", function() change(IsShiftKeyDown() and 5 or 1) end)
+  r.del:SetScript("OnClick", function() table.remove(List().recipes, r.index); ns.ListDirty(); ns.Refresh() end)
+  r:SetScript("OnEnter", function(self)
+    local rec = List().recipes[self.index]
+    if not rec then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local ok = rec.id and pcall(GameTooltip.SetSpellByID, GameTooltip, rec.id)
+    if not ok then GameTooltip:SetText(rec.name or "?", 1, 0.82, 0.3) end
+    GameTooltip:AddLine(" ")
+    local m = rec.m or {}
+    for k = 1, #m, 2 do GameTooltip:AddDoubleLine(m[k], (m[k + 1] * (rec.n or 1)) .. "", 0.85, 0.87, 0.9, 1, 0.82, 0.3) end
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  recRows[i] = r
+  return r
+end
+-- draws the recipe lines from y; returns where the items start
+local function DrawRecipes(y)
+  local da = ns.db.lang == "da"
+  local recs = List().recipes
+  recHead:SetText(da and "OPSKRIFTER" or "RECIPES")
+  recHint:SetText(da and "Shift-klik en opskrift for at tilføje den" or "Shift-click a recipe to add it")
+  recHead:ClearAllPoints(); recHead:SetPoint("TOPLEFT", 16, y)
+  recHint:ClearAllPoints(); recHint:SetPoint("TOPRIGHT", -16, y - 1)
+  recHead:SetShown(#recs > 0)
+  recHint:ClearAllPoints()
+  if #recs > 0 then recHint:SetPoint("TOPRIGHT", -16, y - 1) else recHint:SetPoint("TOPLEFT", 16, y - 1) end
+  y = y - 16
+  local n = math.min(#recs, REC_MAX)
+  for i = 1, n do
+    local rec, r = recs[i], RecRow(i)
+    r.index = i
+    r:ClearAllPoints(); r:SetPoint("TOPLEFT", 10, y - (i - 1) * REC_H); r:SetPoint("RIGHT", S, "RIGHT", -10, 0)
+    r.icon:SetTexture(rec.icon or 134939)
+    r.name:SetText(rec.name or "?")
+    r.count:SetText("×" .. (rec.n or 1))
+    r:Show()
+  end
+  for i = n + 1, #recRows do recRows[i]:Hide() end
+  y = y - n * REC_H
+  if #recs > REC_MAX then
+    recMore:SetText((da and "+%d flere opskrifter (fjern nogle for at se dem)" or "+%d more recipes (remove some to see them)"):format(#recs - REC_MAX))
+    recMore:ClearAllPoints(); recMore:SetPoint("TOPLEFT", 16, y); recMore:Show()
+    y = y - 14
+  else
+    recMore:Hide()
+  end
+  return y - 4
 end
 
 -- the card the items sit on
@@ -864,6 +963,9 @@ function ns.RefreshList()
     or (da and "Kun " or "Only ") .. (ns.Plain(UnitName("player")) or ""))
   local items = ns.ListItems()
   local total, unknown, shown = 0, false, 0
+  -- the recipe lines push the items down
+  local LIST_Y = DrawRecipes(-124)
+  card:ClearAllPoints(); card:SetPoint("TOPLEFT", 10, LIST_Y); card:SetPoint("RIGHT", S, "RIGHT", -10, 0)
   -- the list scrolls with the mouse wheel when it is longer than the window
   S.offset = math.max(0, math.min(S.offset or 0, #items - ROWS))
   local idx = 0
@@ -897,6 +999,7 @@ function ns.RefreshList()
     if match and idx > S.offset and shown < ROWS then
       shown = shown + 1
       local r = rows[shown]
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", 10, LIST_Y - 6 - (shown - 1) * ROW_H)
       r.item, r.itemID = item.name, ns.ItemID(item.name)
       r.icon:SetTexture(ns.ItemIcon(item.name))
       r.name:SetText(item.vendor and (item.name .. "  |cff8c8f96" .. T("vendTag") .. "|r")
@@ -944,6 +1047,8 @@ function ns.RefreshList()
   local what = {}
   for _, p in ipairs(List().plans) do what[#what + 1] = (ns.ProfName and ns.ProfName(p.prof) or "?") .. (da and " til " or " to ") .. p.target end
   if List().favor then what[#what + 1] = "Favor " .. List().favor end
+  local nRec = #List().recipes
+  if nRec > 0 then what[#what + 1] = (da and (nRec == 1 and "1 opskrift" or "%d opskrifter") or (nRec == 1 and "1 recipe" or "%d recipes")):format(nRec) end
   if next(List().extra) then what[#what + 1] = da and "ekstra" or "extra" end
   hSub:SetText(#what > 0 and table.concat(what, "  ·  ") or (da and "Tom" or "Empty"))
   hTotal:SetText(ns.Money(total) .. (unknown and "+" or ""))
@@ -1117,3 +1222,108 @@ function ns.ListShown() return S:IsShown() end
 function ns.ToggleList()
   if S:IsShown() then S:Hide() else S.byAH = AH.open; S:Show() end
 end
+
+---------------------------------------------------------------------------
+-- Shift-click a recipe onto the list
+---------------------------------------------------------------------------
+-- With the list open and no chat line being typed, a shift-clicked recipe (from the profession window, a
+-- link in chat, or a Formula/Pattern/Recipe item) goes on the list with its materials. The materials
+-- come from the recipe books your characters read (every recipe of an open profession window, learned or
+-- not), else from the game itself.
+local function FromBooks(id, name)
+  for _, c in pairs(ns.db.chars or {}) do
+    for _, book in pairs(c.book or {}) do
+      if id and book[id] and book[id].m and #book[id].m > 0 then return book[id], id end
+      if name then
+        for rid, r in pairs(book) do
+          if r.n == name and r.m and #r.m > 0 then return r, rid end
+        end
+      end
+    end
+  end
+end
+
+local NameByID = (C_Item and C_Item.GetItemNameByID) or function(id) return (GetItemInfo(id)) end
+-- the game's own answer: nil while an item name is not loaded yet (asked for, try again a moment later)
+local function FromGame(id)
+  if not (id and C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic) then return nil end
+  local ok, sch = pcall(C_TradeSkillUI.GetRecipeSchematic, id, false)
+  if not ok or type(sch) ~= "table" or not sch.reagentSlotSchematics then return nil end
+  local m, waiting = {}, false
+  for _, slot in ipairs(sch.reagentSlotSchematics) do
+    local first = slot.reagents and slot.reagents[1]
+    local itemID, count = first and ns.Plain(first.itemID), ns.Plain(slot.quantityRequired)
+    if itemID and count and count > 0 then
+      local n = NameByID(itemID)
+      if n then
+        ns.LearnItem(n, itemID)
+        m[#m + 1] = n; m[#m + 1] = count
+      else
+        waiting = true
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+      end
+    end
+  end
+  if waiting then return nil, true end
+  if #m == 0 then return nil end
+  return { m = m, n = ns.Plain(sch.name) }
+end
+
+local function Say(da, en) ns.Print((ns.db and ns.db.lang == "da") and da or en) end
+
+local function AddRecipe(id, name, tries)
+  local r, rid = FromBooks(id, name)
+  id = rid or id
+  local waiting
+  if not r then r, waiting = FromGame(id) end
+  if not r and waiting and (tries or 0) < 3 then
+    C_Timer.After(0.6, function() AddRecipe(id, name, (tries or 0) + 1) end)
+    return
+  end
+  if not r then
+    Say("Kender ikke materialerne til " .. (name or "den opskrift") .. " endnu. Åbn faget en gang på en karakter, der har det.",
+      "Don't know the materials for " .. (name or "that recipe") .. " yet. Open the profession once on a character that has it.")
+    return
+  end
+  local spellName = id and C_Spell and C_Spell.GetSpellName and ns.Plain(C_Spell.GetSpellName(id))
+  name = r.n or spellName or name or "?"
+  local icon = r.i or (id and C_Spell and C_Spell.GetSpellTexture and ns.Plain(C_Spell.GetSpellTexture(id))) or nil
+  local recs = List().recipes
+  for _, rec in ipairs(recs) do
+    if (id and rec.id == id) or rec.name == name then
+      rec.n = (rec.n or 1) + 1; rec.m = r.m
+      ns.ListDirty(); ns.Refresh()
+      return
+    end
+  end
+  recs[#recs + 1] = { id = id, name = name, icon = icon, n = 1, m = r.m }
+  ns.ListDirty(); ns.Refresh()
+end
+
+local lastLink, lastAt = nil, 0
+local function OnLink(link)
+  if not (ns.db and S:IsShown() and type(link) == "string") then return end
+  -- one click, one recipe: the game can pass the same link through two of its functions
+  if link == lastLink and GetTime() - lastAt < 0.2 then return end
+  lastLink, lastAt = link, GetTime()
+  -- typing in a chat line: the link goes there, as always
+  local edit = (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()) or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow())
+  if edit then return end
+  local id = tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)") or "")
+  local text = link:match("|h%[(.-)%]|h")
+  if id then
+    -- "[Enchanting: Enchant Bracer - Agility]": the part after the profession
+    AddRecipe(id, text and (text:match("^[^:]+:%s*(.+)$") or text))
+    return
+  end
+  local itemID = tonumber(link:match("|Hitem:(%d+)") or "")
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if itemID and instant then
+    local _, _, _, _, _, classID = instant(itemID)
+    if classID == 9 and text then   -- a recipe item: "Formula: Enchant Bracer - Agility"
+      AddRecipe(nil, text:match("^[^:]+:%s*(.+)$") or text)
+    end
+  end
+end
+if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", OnLink) end
+if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", OnLink) end
