@@ -484,14 +484,16 @@ function ns.RefreshPanel()
     r.itemID = ns.ItemID(name)
     r.icon:SetTexture(ns.ItemIcon(name))
     r.name:SetText(name)
+    local text, inBags, inBank = ns.HaveText(name, need)
     local ok = have >= need
-    r.value:SetText((ok and "|cff5cd67c" or "|cffe8574a") .. have .. " / " .. need .. "|r")
+    r.value:SetText(text)
     r:ClearAllPoints(); r:SetPoint("TOPLEFT", 26, y); r:Show()
     r.track:Show(); r.fillBar:Show()
     local w = r.track:GetWidth()
     if not w or w < 10 then w = WIDTH - 52 - 28 end
     r.fillBar:SetWidth(math.max(1, w * math.min(1, need > 0 and have / need or 1)))
-    if ok then r.fillBar:SetColorTexture(0.36, 0.84, 0.49, 1) else r.fillBar:SetColorTexture(0.91, 0.34, 0.29, 1) end
+    if inBank then r.fillBar:SetColorTexture(1, 0.69, 0.38, 1)
+    elseif ok then r.fillBar:SetColorTexture(0.36, 0.84, 0.49, 1) else r.fillBar:SetColorTexture(0.91, 0.34, 0.29, 1) end
     y = y - 26
   end
 

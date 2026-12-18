@@ -253,6 +253,25 @@ function ns.Have(name)
   return ok and tonumber(count) or 0
 end
 
+-- bags only (no bank)
+function ns.Bags(name)
+  local id = ns.ItemID(name)
+  if not id or not GetItemCount then return 0 end
+  local ok, count = pcall(GetItemCount, id, false)
+  return ok and tonumber(count) or 0
+end
+
+-- "have / need" for a material: green in the bags, orange when the rest is in the bank, red when short
+function ns.HaveText(name, need)
+  local have, bags = ns.Have(name), ns.Bags(name)
+  if bags >= need then return "|cff5cd67c" .. have .. " / " .. need .. "|r", true end
+  if have >= need then
+    return "|cffffb060" .. bags .. " / " .. need .. "|r |cff8c8f96+" .. (have - bags) .. " " .. ns.L("in bank", "i banken") .. "|r", false, true
+  end
+  local bank = have - bags
+  return "|cffe8574a" .. have .. " / " .. need .. "|r" .. (bank > 0 and (" |cff8c8f96(" .. bank .. " " .. ns.L("in bank", "i banken") .. ")|r") or ""), false
+end
+
 ---------------------------------------------------------------------------
 -- Prices: the auction addons (Sources.lua), then the last auction house scan of CraftETA
 ---------------------------------------------------------------------------

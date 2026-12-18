@@ -264,7 +264,7 @@ function ns.ShowGuideView(id, guide, skill, current, y)
       if stop < step[2] and planMats then need = planMats[name] or 0 end
       local have = ns.Have(name)
       r.icon:SetTexture(ns.ItemIcon(name)); r.name:SetText(name)
-      r.value:SetText((have >= need and "|cff5cd67c" or "|cffe8574a") .. have .. " / " .. need .. "|r")
+      r.value:SetText((ns.HaveText(name, need)))
       r:Show()
     end
   end
