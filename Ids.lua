@@ -2,6 +2,10 @@
 local _, ns = ...
 
 local ID = {
+  -- guides update 1.10.1 (wow-professions.com/forever, December 2026)
+  ["Rage Potion"] = 5631, ["Sharp Claw"] = 5635, ["Elixir of Greater Agility"] = 9187, ["Goldthorn"] = 3821,
+  ["Silvered Bronze Boots"] = 3482, ["Big Black Mace"] = 7945, ["Gold Power Core"] = 10558, ["Gyrochronatom"] = 4389,
+  ["Big Bronze Bomb"] = 4380, ["Mithril Gyro-Shot"] = 10513, ["Thorium Shells"] = 15997,
   ["Aquamarine"] = 7909, ["Arcanite Rod"] = 16206, ["Arclight Spanner"] = 6219, ["Azure Silk Hood"] = 7048,
   ["Barbaric Harness"] = 5739, ["Barbaric Shoulders"] = 5964, ["Bear Meat"] = 3173, ["Black Dye"] = 2325,
   ["Black Mageweave Leggings"] = 9999, ["Black Mageweave Shoulders"] = 10027, ["Black Pearl"] = 7971,
